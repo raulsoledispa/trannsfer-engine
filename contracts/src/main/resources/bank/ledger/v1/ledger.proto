@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+package bank.ledger.v1;
+
+option java_multiple_files = true;
+option java_package = "org.bank.contracts.ledger.v1";
+
+// account-ledger-service: the accounting core. Closed to the outside; reachable
+// only from orchestrator-service over this contract.
+//
+// Every business outcome (insufficient funds, unknown account, illegal Saga
+// step) travels as a field of the response `oneof`, never as a gRPC status.
+// This is what lets the orchestrator's retry policy whitelist only transport
+// failures (UNAVAILABLE, DEADLINE_EXCEEDED) and never a business rejection —
+// see ADR-005.
+service LedgerService {
+  rpc ReserveFunds(ReserveFundsRequest) returns (ReserveFundsResponse);
+  rpc ConfirmTransaction(ConfirmTransactionRequest) returns (ConfirmTransactionResponse);
+  rpc CompensateTransaction(CompensateTransactionRequest) returns (CompensateTransactionResponse);
+}
+
+// The amount is a decimal string ("1000.00"), never a float or double —
+// binary floating point cannot represent money exactly, and the string form
+// keeps the scale explicit for whoever reads the wire log.
+message Money {
+  string amount = 1;
+  string currency = 2;
+}
+
+message ReserveFundsRequest {
+  // Minted by the orchestrator. Doubles as the ledger's idempotency key
+  // (ADR-004): a retried step is rejected by the store's unique constraint,
+  // not by application logic.
+  string transaction_id = 1;
+  string source_account_id = 2;
+  string target_account_id = 3;
+  Money amount = 4;
+}
+
+message ReserveFundsResponse {
+  oneof outcome {
+    Reserved reserved = 1;
+    InsufficientFunds insufficient_funds = 2;
+    AccountNotFound account_not_found = 3;
+  }
+}
+
+message ConfirmTransactionRequest {
+  // The ledger already holds the reservation under this id; accounts and
+  // amount are not resent, so the two services cannot disagree about what
+  // was reserved.
+  string transaction_id = 1;
+}
+
+message ConfirmTransactionResponse {
+  oneof outcome {
+    Confirmed confirmed = 1;
+    NotReserved not_reserved = 2;
+    AccountNotFound account_not_found = 3;
+  }
+}
+
+message CompensateTransactionRequest {
+  string transaction_id = 1;
+}
+
+message CompensateTransactionResponse {
+  oneof outcome {
+    Compensated compensated = 1;
+    NothingToCompensate nothing_to_compensate = 2;
+  }
+}
+
+message Reserved {
+  string transaction_id = 1;
+  Money reserved_amount = 2;
+  Money available_balance = 3;
+}
+
+message InsufficientFunds {
+  Money available = 1;
+  Money requested = 2;
+}
+
+message AccountNotFound {
+  string account_id = 1;
+}
+
+message Confirmed {
+  string transaction_id = 1;
+  Money source_available = 2;
+  Money target_available = 3;
+}
+
+// An illegal Saga step (e.g. CONFIRM without a prior RESERVE) is an answer,
+// not a fault — the same reason the domain models outcomes as a sealed
+// interface rather than throwing.
+message NotReserved {
+  string transaction_id = 1;
+  string current_state = 2;
+}
+
+message Compensated {
+  string transaction_id = 1;
+  Money restored_available = 2;
+}
+
+message NothingToCompensate {
+  string transaction_id = 1;
+}
