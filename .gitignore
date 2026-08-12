@@ -43,3 +43,8 @@ nb-configuration.xml
 /.quarkus/cli/plugins/
 # TLS Certificates
 .certs/
+
+# Local AI assistant working rules (not part of the deliverable)
+CLAUDE.md
+**/CLAUDE.md
+.claude/
