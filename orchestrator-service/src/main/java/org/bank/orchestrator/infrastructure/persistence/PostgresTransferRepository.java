@@ -6,6 +6,7 @@ import jakarta.transaction.Transactional;
 import java.util.Optional;
 import org.bank.orchestrator.domain.TransactionId;
 import org.bank.orchestrator.domain.Transfer;
+import org.bank.orchestrator.domain.TransferAuditEvent;
 import org.bank.orchestrator.domain.TransferCreation;
 import org.bank.orchestrator.domain.TransferRepository;
 
@@ -14,7 +15,7 @@ public class PostgresTransferRepository implements TransferRepository, PanacheRe
 
     @Override
     @Transactional
-    public TransferCreation createIfAbsent(Transfer transfer) {
+    public TransferCreation createIfAbsent(Transfer transfer, TransferAuditEvent auditEvent) {
         int inserted = getEntityManager()
                 .createNativeQuery("""
                         insert into transfer_record (
@@ -30,6 +31,7 @@ public class PostgresTransferRepository implements TransferRepository, PanacheRe
                 .setParameter(6, transfer.status().name())
                 .executeUpdate();
         if (inserted == 1) {
+            getEntityManager().persist(TransferAuditEventMapper.toEntity(auditEvent));
             return new TransferCreation.Created();
         }
         return findBy(transfer.transactionId())
@@ -39,10 +41,11 @@ public class PostgresTransferRepository implements TransferRepository, PanacheRe
 
     @Override
     @Transactional
-    public void save(Transfer transfer) {
+    public void save(Transfer transfer, TransferAuditEvent auditEvent) {
         findByIdOptional(transfer.transactionId().value()).ifPresentOrElse(
                 entity -> TransferEntityMapper.apply(transfer, entity),
                 () -> persist(TransferEntityMapper.toEntity(transfer)));
+        getEntityManager().persist(TransferAuditEventMapper.toEntity(auditEvent));
     }
 
     @Override

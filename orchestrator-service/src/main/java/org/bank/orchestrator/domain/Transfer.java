@@ -76,6 +76,11 @@ public final class Transfer {
         return withStatus(TransferStatus.REJECTED);
     }
 
+    public Transfer ledgerUnavailable() {
+        requireStatus(TransferStatus.PENDING, "record ledger unavailability");
+        return withStatus(TransferStatus.LEDGER_UNAVAILABLE);
+    }
+
     public Transfer confirmed() {
         requireStatus(TransferStatus.RESERVED, "confirm");
         return withStatus(TransferStatus.COMPLETED);

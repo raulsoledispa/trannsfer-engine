@@ -17,6 +17,7 @@ import org.bank.orchestrator.application.GetTransferResult;
 import org.bank.orchestrator.application.GetTransferUseCase;
 import org.bank.orchestrator.domain.TransactionId;
 import org.bank.orchestrator.infrastructure.event.SseTransferEventPublisher;
+import org.bank.orchestrator.infrastructure.trace.TraceContext;
 import org.jboss.resteasy.reactive.RestStreamElementType;
 
 @Path("/api/v1/transactions")
@@ -26,14 +27,17 @@ public class TransactionResource {
     private final CreateTransferUseCase createTransferUseCase;
     private final GetTransferUseCase getTransferUseCase;
     private final SseTransferEventPublisher eventPublisher;
+    private final TraceContext traceContext;
 
     public TransactionResource(
             CreateTransferUseCase createTransferUseCase,
             GetTransferUseCase getTransferUseCase,
-            SseTransferEventPublisher eventPublisher) {
+            SseTransferEventPublisher eventPublisher,
+            TraceContext traceContext) {
         this.createTransferUseCase = createTransferUseCase;
         this.getTransferUseCase = getTransferUseCase;
         this.eventPublisher = eventPublisher;
+        this.traceContext = traceContext;
     }
 
     @POST
@@ -41,7 +45,17 @@ public class TransactionResource {
     @RunOnVirtualThread
     public Response createTransaction(
             CreateTransactionRequest request, @HeaderParam("Idempotency-Key") String idempotencyKey) {
-        CreateTransferResult result = createTransferUseCase.createTransfer(TransactionRestMapper.toCommand(request, idempotencyKey));
+        CreateTransferResult result = createTransferUseCase.createTransfer(
+                TransactionRestMapper.toCommand(request, idempotencyKey, traceContext.traceId()));
+        if (result instanceof CreateTransferResult.LedgerUnavailable unavailable) {
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .entity(new ApiError(
+                            "LEDGER_UNAVAILABLE",
+                            "No pudimos procesar la transferencia en este momento. No se confirmó ningún movimiento.",
+                            unavailable.transfer().transactionId().value(),
+                            traceContext.traceId()))
+                    .build();
+        }
         return Response.status(statusFor(result)).entity(TransactionRestMapper.toResponse(transferFrom(result))).build();
     }
 
@@ -67,6 +81,7 @@ public class TransactionResource {
     private static org.bank.orchestrator.domain.Transfer transferFrom(CreateTransferResult result) {
         return switch (result) {
             case CreateTransferResult.Existing existing -> existing.transfer();
+            case CreateTransferResult.LedgerUnavailable unavailable -> unavailable.transfer();
             case CreateTransferResult.Completed completed -> completed.transfer();
             case CreateTransferResult.Rejected rejected -> rejected.transfer();
             case CreateTransferResult.CancelledCompensated cancelled -> cancelled.transfer();

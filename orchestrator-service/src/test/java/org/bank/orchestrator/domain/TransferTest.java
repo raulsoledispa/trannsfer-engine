@@ -40,6 +40,13 @@ class TransferTest {
     }
 
     @Test
+    void givenAPendingTransfer_whenTheLedgerIsUnavailable_thenItMovesToLedgerUnavailable() {
+        Transfer unavailable = pendingTransfer().ledgerUnavailable();
+
+        assertThat(unavailable.status()).isEqualTo(TransferStatus.LEDGER_UNAVAILABLE);
+    }
+
+    @Test
     void givenAReservedTransfer_whenConfirmed_thenItMovesToCompleted() {
         Transfer completed = reservedTransfer().confirmed();
 
@@ -93,6 +100,11 @@ class TransferTest {
     @Test
     void givenACompensationFailedTransfer_whenAnyTransitionIsAttempted_thenAnIllegalStateExceptionIsThrown() {
         assertNoTransitionIsAllowed(reservedTransfer().compensationFailed());
+    }
+
+    @Test
+    void givenALedgerUnavailableTransfer_whenAnyTransitionIsAttempted_thenAnIllegalStateExceptionIsThrown() {
+        assertNoTransitionIsAllowed(pendingTransfer().ledgerUnavailable());
     }
 
     @Test
@@ -163,6 +175,7 @@ class TransferTest {
         assertThatIllegalStateException().isThrownBy(transfer::confirmed);
         assertThatIllegalStateException().isThrownBy(transfer::compensated);
         assertThatIllegalStateException().isThrownBy(transfer::compensationFailed);
+        assertThatIllegalStateException().isThrownBy(transfer::ledgerUnavailable);
     }
 
     private static Transfer pendingTransfer() {

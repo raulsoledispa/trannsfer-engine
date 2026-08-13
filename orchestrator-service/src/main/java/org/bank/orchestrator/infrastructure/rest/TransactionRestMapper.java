@@ -11,7 +11,7 @@ final class TransactionRestMapper {
     private TransactionRestMapper() {
     }
 
-    static CreateTransferCommand toCommand(CreateTransactionRequest request, String idempotencyKey) {
+    static CreateTransferCommand toCommand(CreateTransactionRequest request, String idempotencyKey, String traceId) {
         if (request == null) {
             throw new IllegalArgumentException("request must not be null");
         }
@@ -31,7 +31,8 @@ final class TransactionRestMapper {
                 new org.bank.orchestrator.domain.TransactionId(idempotencyKey),
                 new AccountId(request.sourceAccountId()),
                 new AccountId(request.targetAccountId()),
-                amount);
+                amount,
+                new org.bank.orchestrator.domain.TraceId(traceId));
     }
 
     static TransactionResponse toResponse(Transfer transfer) {
