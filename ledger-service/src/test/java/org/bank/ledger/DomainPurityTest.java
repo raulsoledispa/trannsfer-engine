@@ -8,15 +8,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
 
-/**
- * CLAUDE.md: "domain/ is pure Java. It may import java.* and its own types.
- * Nothing else — no Quarkus, no Jakarta, no gRPC, no Hibernate, no Mutiny, no
- * generated proto classes." This is the test that decays into a lie without
- * enforcement, per the "Rules that decay without a test" section.
- *
- * domain is empty until phase 2, so this currently passes vacuously — see
- * src/test/resources/archunit.properties.
- */
+
 class DomainPurityTest {
 
     private static final JavaClasses LEDGER_SERVICE_CLASSES = new ClassFileImporter()

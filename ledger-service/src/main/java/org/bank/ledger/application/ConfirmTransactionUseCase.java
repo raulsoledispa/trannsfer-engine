@@ -2,7 +2,6 @@ package org.bank.ledger.application;
 
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bank.ledger.application.port.out.AccountPair;
@@ -36,7 +35,7 @@ public class ConfirmTransactionUseCase {
         }
         ReservationRecord reservation = lookup.orElseThrow().reservation();
         return accountRepository.findForUpdate(Set.of(reservation.sourceAccountId(), reservation.targetAccountId()))
-                .map(accounts -> accountPair(reservation, accounts));
+                .map(accounts -> AccountPair.from(reservation, accounts));
     }
 
     private Uni<ConfirmResult> confirm(
@@ -50,9 +49,6 @@ public class ConfirmTransactionUseCase {
             return Uni.createFrom().item(new ConfirmResult.AccountNotFound(found.reservation().sourceAccountId()));
         }
         if (found.reservation().status() == ReservationStatus.CONFIRMED) {
-            // Idempotent replay (ADR-005: the orchestrator retries on unknown answers).
-            // Answering NotReserved here would look like "never reserved" to a caller
-            // and risk compensating a transfer that already completed.
             return Uni.createFrom().item(new ConfirmResult.Confirmed(
                     accounts.orElseThrow().source(), command.transactionId(), found.reservation().amount()));
         }
@@ -72,11 +68,5 @@ public class ConfirmTransactionUseCase {
             case ConfirmResult.NotReserved ignored -> Uni.createFrom().item(result);
             case ConfirmResult.AccountNotFound ignored -> Uni.createFrom().item(result);
         };
-    }
-
-    private static Optional<AccountPair> accountPair(ReservationRecord reservation, Map<org.bank.ledger.domain.AccountId, org.bank.ledger.domain.Account> accounts) {
-        org.bank.ledger.domain.Account source = accounts.get(reservation.sourceAccountId());
-        org.bank.ledger.domain.Account target = accounts.get(reservation.targetAccountId());
-        return source == null || target == null ? Optional.empty() : Optional.of(new AccountPair(source, target));
     }
 }

@@ -6,11 +6,7 @@ import java.math.BigDecimal;
 import java.util.Currency;
 import org.junit.jupiter.api.Test;
 
-/**
- * Pins the invariant CLAUDE.md requires a test for: total is conserved across
- * every Saga path, including compensation. Nothing is invented or destroyed
- * by a transfer, whichever way it ends.
- */
+
 class MoneyConservationTest {
 
     private static final Currency USD = Currency.getInstance("USD");

@@ -2,7 +2,6 @@ package org.bank.ledger.application;
 
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bank.ledger.application.port.out.AccountPair;
@@ -36,7 +35,7 @@ public class CompensateTransactionUseCase {
         }
         ReservationRecord reservation = lookup.orElseThrow().reservation();
         return accountRepository.findForUpdate(Set.of(reservation.sourceAccountId(), reservation.targetAccountId()))
-                .map(accounts -> accountPair(reservation, accounts));
+                .map(accounts -> AccountPair.from(reservation, accounts));
     }
 
     private Uni<ReleaseResult> compensate(
@@ -45,12 +44,6 @@ public class CompensateTransactionUseCase {
             return Uni.createFrom().item(new ReleaseResult.NothingToRelease(command.transactionId()));
         }
 
-        // An already-CONFIRMED or already-COMPENSATED reservation isn't included in
-        // the reconstituted source account's pending map (see AccountRepositoryPanache),
-        // so release() naturally and correctly falls through to NothingToRelease for
-        // both — unlike confirm's idempotency gap, retrying compensate after it already
-        // succeeded is harmless: the orchestrator reads NothingToRelease as "nothing
-        // left to do," which is the right terminal signal, not a false negative.
         if (accounts.isEmpty()) {
             return Uni.createFrom().item(new ReleaseResult.NothingToRelease(command.transactionId()));
         }
@@ -68,11 +61,5 @@ public class CompensateTransactionUseCase {
                     .replaceWith(result);
             case ReleaseResult.NothingToRelease ignored -> Uni.createFrom().item(result);
         };
-    }
-
-    private static Optional<AccountPair> accountPair(ReservationRecord reservation, Map<org.bank.ledger.domain.AccountId, org.bank.ledger.domain.Account> accounts) {
-        org.bank.ledger.domain.Account source = accounts.get(reservation.sourceAccountId());
-        org.bank.ledger.domain.Account target = accounts.get(reservation.targetAccountId());
-        return source == null || target == null ? Optional.empty() : Optional.of(new AccountPair(source, target));
     }
 }

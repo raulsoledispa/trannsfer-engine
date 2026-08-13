@@ -9,13 +9,7 @@ import org.bank.contracts.ledger.v1.ReserveFundsResponse;
 import org.bank.contracts.ledger.v1.Reserved;
 import org.junit.jupiter.api.Test;
 
-/**
- * Proves that {@code quarkus.generate-code.grpc.scan-for-proto} actually pulls
- * {@code ledger.proto} out of the {@code contracts} jar and generates the
- * Mutiny stub plus the message types on this module's classpath. If the
- * dependency wiring to {@code contracts} ever breaks, this fails to compile
- * rather than failing at runtime deep in an adapter.
- */
+
 class ContractStubsGeneratedTest {
 
     @Test

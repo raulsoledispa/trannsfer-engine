@@ -20,11 +20,7 @@ public final class Account {
         return new Account(id, initialAvailable, Map.of());
     }
 
-    /**
-     * Rebuilds an account from persisted state, including whatever reservations
-     * were still PENDING when it was stored. Distinct from {@link #open} because
-     * a freshly opened account can never have reservations against it yet.
-     */
+
     public static Account reconstitute(AccountId id, Money available, List<Reservation> pendingReservations) {
         Map<TransactionId, Reservation> reservations = new HashMap<>();
         for (Reservation reservation : pendingReservations) {
