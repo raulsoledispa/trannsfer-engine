@@ -9,20 +9,15 @@ import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.bank.ledger.application.port.out.AccountPair;
 import org.bank.ledger.application.port.out.AccountRepository;
-import org.bank.ledger.application.port.out.ReservationLookup;
-import org.bank.ledger.application.port.out.ReservationRecord;
-import org.bank.ledger.application.port.out.ReservationStatus;
 import org.bank.ledger.domain.Account;
 import org.bank.ledger.domain.AccountId;
 import org.bank.ledger.domain.Money;
-import org.bank.ledger.domain.TransactionId;
 import org.hibernate.reactive.mutiny.Mutiny;
 
 /**
@@ -49,21 +44,10 @@ public class AccountRepositoryPanache implements AccountRepository {
     }
 
     @Override
-    public Uni<Optional<ReservationLookup>> findPairByTransactionForUpdate(TransactionId transactionId) {
-        return Panache.getSession()
-                .chain(session -> session
-                        .find(ReservationEntity.class, transactionId.value(), LockModeType.PESSIMISTIC_WRITE)
-                        .chain(reservationEntity -> reservationEntity == null
-                                ? Uni.createFrom().item(Optional.<ReservationLookup>empty())
-                                : loadPairForReservation(session, reservationEntity).map(Optional::of)));
-    }
-
-    @Override
-    public Uni<Void> save(AccountPair pair, ReservationRecord reservation) {
+    public Uni<Void> save(AccountPair pair) {
         return Panache.getSession()
                 .chain(session -> saveAccount(session, pair.source())
-                        .chain(ignored -> saveAccount(session, pair.target()))
-                        .chain(ignored -> saveReservation(session, reservation)))
+                        .chain(ignored -> saveAccount(session, pair.target())))
                 .replaceWithVoid();
     }
 
@@ -84,66 +68,12 @@ public class AccountRepositoryPanache implements AccountRepository {
                 .getResultList();
     }
 
-    private Uni<ReservationLookup> loadPairForReservation(Mutiny.Session session, ReservationEntity reservationEntity) {
-        List<String> ordered = sortedIds(Stream.of(reservationEntity.sourceAccountId, reservationEntity.targetAccountId));
-        return sequentially(ordered, id -> session.find(AccountEntity.class, id, LockModeType.PESSIMISTIC_WRITE))
-                .map(entities -> toReservationLookup(entities, reservationEntity));
-    }
-
-    private ReservationLookup toReservationLookup(List<AccountEntity> lockedEntities, ReservationEntity reservationEntity) {
-        Map<String, AccountEntity> byId =
-                lockedEntities.stream().collect(Collectors.toMap(e -> e.accountId, Function.identity()));
-        AccountEntity sourceEntity = byId.get(reservationEntity.sourceAccountId);
-        AccountEntity targetEntity = byId.get(reservationEntity.targetAccountId);
-        Currency currency = Currency.getInstance(sourceEntity.currency);
-
-        boolean pending = reservationEntity.status == ReservationEntity.Status.PENDING;
-        List<ReservationEntity> sourceReservations = pending ? List.of(reservationEntity) : List.of();
-
-        Account source = AccountMapper.toDomain(sourceEntity, sourceReservations);
-        Account target = AccountMapper.toDomain(targetEntity, List.of());
-
-        ReservationRecord record = new ReservationRecord(
-                new TransactionId(reservationEntity.transactionId),
-                new AccountId(reservationEntity.sourceAccountId),
-                new AccountId(reservationEntity.targetAccountId),
-                new Money(reservationEntity.amount, currency),
-                toDomainStatus(reservationEntity.status));
-
-        return new ReservationLookup(record, new AccountPair(source, target));
-    }
-
     private Uni<AccountEntity> saveAccount(Mutiny.Session session, Account account) {
         return session.find(AccountEntity.class, account.id().value())
                 .chain(entity -> {
                     AccountMapper.applyBalance(account, entity);
                     return session.persist(entity).replaceWith(entity);
                 });
-    }
-
-    private Uni<ReservationEntity> saveReservation(Mutiny.Session session, ReservationRecord reservation) {
-        return session.find(ReservationEntity.class, reservation.transactionId().value())
-                .chain(existing -> {
-                    if (existing != null) {
-                        existing.status = toEntityStatus(reservation.status());
-                        return session.persist(existing).replaceWith(existing);
-                    }
-                    ReservationEntity entity = new ReservationEntity(
-                            reservation.transactionId().value(),
-                            reservation.sourceAccountId().value(),
-                            reservation.targetAccountId().value(),
-                            reservation.amount().amount(),
-                            toEntityStatus(reservation.status()));
-                    return session.persist(entity).replaceWith(entity);
-                });
-    }
-
-    private static ReservationEntity.Status toEntityStatus(ReservationStatus status) {
-        return ReservationEntity.Status.valueOf(status.name());
-    }
-
-    private static ReservationStatus toDomainStatus(ReservationEntity.Status status) {
-        return ReservationStatus.valueOf(status.name());
     }
 
     private static List<String> sortedIds(Stream<String> ids) {

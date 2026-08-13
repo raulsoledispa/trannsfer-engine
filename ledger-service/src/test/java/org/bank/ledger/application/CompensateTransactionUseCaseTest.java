@@ -12,10 +12,13 @@ import io.smallrye.mutiny.Uni;
 import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.Optional;
+import java.util.Map;
+import java.util.Set;
 import org.bank.ledger.application.port.out.AccountPair;
 import org.bank.ledger.application.port.out.AccountRepository;
 import org.bank.ledger.application.port.out.ReservationLookup;
 import org.bank.ledger.application.port.out.ReservationRecord;
+import org.bank.ledger.application.port.out.ReservationRepository;
 import org.bank.ledger.application.port.out.ReservationStatus;
 import org.bank.ledger.domain.Account;
 import org.bank.ledger.domain.AccountId;
@@ -32,13 +35,15 @@ class CompensateTransactionUseCaseTest {
     private static final AccountId SOURCE_ID = new AccountId("ACC-100");
     private static final AccountId TARGET_ID = new AccountId("ACC-200");
 
-    private AccountRepository repository;
+    private AccountRepository accountRepository;
+    private ReservationRepository reservationRepository;
     private CompensateTransactionUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        repository = mock(AccountRepository.class);
-        useCase = new CompensateTransactionUseCase(repository);
+        accountRepository = mock(AccountRepository.class);
+        reservationRepository = mock(ReservationRepository.class);
+        useCase = new CompensateTransactionUseCase(accountRepository, reservationRepository);
     }
 
     private static Money usd(String amount) {
@@ -60,10 +65,13 @@ class CompensateTransactionUseCaseTest {
         Account target = Account.open(TARGET_ID, usd("500.00"));
         ReservationRecord pendingReservation = new ReservationRecord(
                 transactionId, SOURCE_ID, TARGET_ID, usd("100.00"), ReservationStatus.PENDING);
-        when(repository.findPairByTransactionForUpdate(transactionId))
+        when(reservationRepository.findByTransactionForUpdate(transactionId))
                 .thenReturn(Uni.createFrom()
-                        .item(Optional.of(new ReservationLookup(pendingReservation, new AccountPair(source, target)))));
-        when(repository.save(any(), any())).thenReturn(Uni.createFrom().voidItem());
+                        .item(Optional.of(new ReservationLookup(pendingReservation))));
+        when(accountRepository.findForUpdate(Set.of(SOURCE_ID, TARGET_ID)))
+                .thenReturn(Uni.createFrom().item(Map.of(SOURCE_ID, source, TARGET_ID, target)));
+        when(accountRepository.save(any())).thenReturn(Uni.createFrom().voidItem());
+        when(reservationRepository.save(any())).thenReturn(Uni.createFrom().voidItem());
         CompensateTransactionCommand command = new CompensateTransactionCommand(transactionId);
 
         ReleaseResult result = useCase.compensateTransaction(command).await().indefinitely();
@@ -71,9 +79,10 @@ class CompensateTransactionUseCaseTest {
         assertThat(result).isInstanceOf(ReleaseResult.Released.class);
         ReleaseResult.Released released = (ReleaseResult.Released) result;
         assertThat(released.account().available()).isEqualTo(usd("1000.00"));
-        verify(repository).save(
+        verify(accountRepository).save(
                 argThat((AccountPair pair) ->
-                        pair.source().available().equals(usd("1000.00")) && pair.target().available().equals(usd("500.00"))),
+                        pair.source().available().equals(usd("1000.00")) && pair.target().available().equals(usd("500.00"))));
+        verify(reservationRepository).save(
                 argThat((ReservationRecord reservation) ->
                         reservation.transactionId().equals(transactionId)
                                 && reservation.status() == ReservationStatus.COMPENSATED
@@ -83,13 +92,14 @@ class CompensateTransactionUseCaseTest {
     @Test
     void givenAnAlreadyConfirmedTransaction_whenCompensating_thenNothingToCompensateIsReturned() {
         TransactionId unknown = new TransactionId("txn-unknown");
-        when(repository.findPairByTransactionForUpdate(unknown))
+        when(reservationRepository.findByTransactionForUpdate(unknown))
                 .thenReturn(Uni.createFrom().item(Optional.empty()));
         CompensateTransactionCommand command = new CompensateTransactionCommand(unknown);
 
         ReleaseResult result = useCase.compensateTransaction(command).await().indefinitely();
 
         assertThat(result).isEqualTo(new ReleaseResult.NothingToRelease(unknown));
-        verify(repository, never()).save(any(), any());
+        verify(accountRepository, never()).save(any());
+        verify(reservationRepository, never()).save(any());
     }
 }

@@ -2,11 +2,9 @@ package org.bank.ledger.application.port.out;
 
 import io.smallrye.mutiny.Uni;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.bank.ledger.domain.Account;
 import org.bank.ledger.domain.AccountId;
-import org.bank.ledger.domain.TransactionId;
 
 public interface AccountRepository {
 
@@ -17,7 +15,5 @@ public interface AccountRepository {
      */
     Uni<Map<AccountId, Account>> findForUpdate(Set<AccountId> ids);
 
-    Uni<Optional<ReservationLookup>> findPairByTransactionForUpdate(TransactionId transactionId);
-
-    Uni<Void> save(AccountPair pair, ReservationRecord reservation);
+    Uni<Void> save(AccountPair pair);
 }
