@@ -1,0 +1,80 @@
+package org.bank.orchestrator.infrastructure.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.util.Currency;
+import org.bank.orchestrator.application.CreateTransferResult;
+import org.bank.orchestrator.application.CreateTransferUseCase;
+import org.bank.orchestrator.application.GetTransferResult;
+import org.bank.orchestrator.application.GetTransferUseCase;
+import org.bank.orchestrator.domain.AccountId;
+import org.bank.orchestrator.domain.Money;
+import org.bank.orchestrator.domain.TransactionId;
+import org.bank.orchestrator.domain.Transfer;
+import org.bank.orchestrator.domain.TransferStatus;
+import org.bank.orchestrator.infrastructure.event.SseTransferEventPublisher;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class TransactionResourceTest {
+
+    private CreateTransferUseCase createTransferUseCase;
+    private GetTransferUseCase getTransferUseCase;
+    private TransactionResource resource;
+
+    @BeforeEach
+    void setUp() {
+        createTransferUseCase = mock(CreateTransferUseCase.class);
+        getTransferUseCase = mock(GetTransferUseCase.class);
+        resource = new TransactionResource(createTransferUseCase, getTransferUseCase, new SseTransferEventPublisher());
+    }
+
+    @Test
+    void givenAValidTransactionRequest_whenCreatingATransfer_thenItReturnsCreatedTransaction() {
+        Transfer transfer = transfer(TransferStatus.COMPLETED);
+        when(createTransferUseCase.createTransfer(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CreateTransferResult.Completed(transfer));
+
+        var response = resource.createTransaction(new CreateTransactionRequest(
+                "source-account", "target-account", new BigDecimal("25.00"), "USD"));
+
+        assertThat(response.getStatus()).isEqualTo(201);
+        assertThat(response.getEntity())
+                .isEqualTo(new TransactionResponse(
+                        "transaction-1", "source-account", "target-account", new BigDecimal("25.00"), "USD", "COMPLETED"));
+    }
+
+    @Test
+    void givenAnUnknownTransaction_whenGettingATransfer_thenItReturnsNotFound() {
+        TransactionId transactionId = new TransactionId("missing-transaction");
+        when(getTransferUseCase.getTransfer(transactionId)).thenReturn(new GetTransferResult.NotFound(transactionId));
+
+        var response = resource.getTransaction(transactionId.value());
+
+        assertThat(response.getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void givenAMalformedTransactionRequest_whenCreatingATransfer_thenItIsRejectedAsBadRequest() {
+        var mapper = new IllegalArgumentExceptionMapper();
+
+        assertThatThrownBy(() -> resource.createTransaction(
+                        new CreateTransactionRequest(null, "target-account", new BigDecimal("25.00"), "USD")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .satisfies(exception -> assertThat(mapper.toResponse((IllegalArgumentException) exception).getStatus())
+                        .isEqualTo(400));
+    }
+
+    private static Transfer transfer(TransferStatus status) {
+        return Transfer.reconstitute(
+                new TransactionId("transaction-1"),
+                new AccountId("source-account"),
+                new AccountId("target-account"),
+                new Money(new BigDecimal("25.00"), Currency.getInstance("USD")),
+                status);
+    }
+}
