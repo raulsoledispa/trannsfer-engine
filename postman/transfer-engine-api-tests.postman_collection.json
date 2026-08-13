@@ -1,0 +1,758 @@
+{
+  "info": {
+    "_postman_id": "71dfe574-228c-4376-aaf4-86f0218c40a1",
+    "name": "Transfer Engine - Pruebas API",
+    "description": "Pruebas del API REST público del orquestador. Ejecute contra un catálogo de desarrollo reiniciado: ACC-100 = 1000.00 USD y ACC-200 = 500.00 USD. Las solicitudes están ordenadas para el Collection Runner. El grupo de fallo inducido requiere ambos servicios en perfil dev.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "sourceAccountId",
+      "value": "ACC-100",
+      "type": "string"
+    },
+    {
+      "key": "targetAccountId",
+      "value": "ACC-200",
+      "type": "string"
+    },
+    {
+      "key": "currency",
+      "value": "USD",
+      "type": "string"
+    },
+    {
+      "key": "traceId",
+      "value": "postman-transfer-engine-trace",
+      "type": "string"
+    },
+    {
+      "key": "transactionId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01_Dado_el_orquestador_disponible_Cuando_se_consulta_salud_Entonces_responde_200",
+      "item": [
+        {
+          "name": "Dado_el_orquestador_disponible_Cuando_se_consulta_salud_Entonces_responde_200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/q/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_el_orquestador_disponible_Cuando_se_consulta_salud_Entonces_responde_200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02_Dado_una_transferencia_valida_Cuando_se_crea_Entonces_queda_COMPLETED",
+      "item": [
+        {
+          "name": "Dado_saldo_suficiente_Cuando_se_crea_una_transferencia_Entonces_responde_201_y_COMPLETED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Trace-Id",
+                "value": "{{traceId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 100.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_saldo_suficiente_Cuando_se_crea_una_transferencia_Entonces_responde_201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Dado_saldo_suficiente_Cuando_se_crea_una_transferencia_Entonces_queda_COMPLETED\", function () {",
+                  "    pm.expect(body.transactionId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.sourceAccountId).to.eql(pm.collectionVariables.get('sourceAccountId'));",
+                  "    pm.expect(body.targetAccountId).to.eql(pm.collectionVariables.get('targetAccountId'));",
+                  "    pm.expect(Number(body.amount)).to.eql(100);",
+                  "    pm.expect(body.currency).to.eql(pm.collectionVariables.get('currency'));",
+                  "    pm.expect(body.status).to.eql('COMPLETED');",
+                  "});",
+                  "pm.test(\"Dado_un_traceId_enviado_Cuando_se_crea_una_transferencia_Entonces_se_devuelve_el_mismo_traceId\", function () {",
+                  "    pm.expect(pm.response.headers.get('X-Trace-Id')).to.eql(pm.collectionVariables.get('traceId'));",
+                  "});",
+                  "pm.collectionVariables.set('transactionId', body.transactionId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dada_una_transferencia_creada_Cuando_se_consulta_por_id_Entonces_responde_200_y_COMPLETED",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Trace-Id",
+                "value": "{{traceId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dada_una_transferencia_creada_Cuando_se_consulta_por_id_Entonces_responde_200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Dada_una_transferencia_creada_Cuando_se_consulta_por_id_Entonces_coincide_el_id_y_el_estado\", function () {",
+                  "    pm.expect(body.transactionId).to.eql(pm.collectionVariables.get('transactionId'));",
+                  "    pm.expect(body.status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03_Dados_resultados_de_negocio_Cuando_se_crea_una_transferencia_Entonces_responde_201_con_REJECTED",
+      "item": [
+        {
+          "name": "Dado_saldo_insuficiente_Cuando_se_crea_una_transferencia_Entonces_queda_REJECTED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 10000.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_saldo_insuficiente_Cuando_se_crea_una_transferencia_Entonces_responde_201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Dado_saldo_insuficiente_Cuando_se_crea_una_transferencia_Entonces_queda_REJECTED\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('REJECTED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dada_una_cuenta_origen_inexistente_Cuando_se_crea_una_transferencia_Entonces_queda_REJECTED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"ACC-NO-EXISTS\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 1.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dada_una_cuenta_origen_inexistente_Cuando_se_crea_una_transferencia_Entonces_responde_201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Dada_una_cuenta_origen_inexistente_Cuando_se_crea_una_transferencia_Entonces_queda_REJECTED\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('REJECTED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dada_una_cuenta_destino_inexistente_Cuando_se_crea_una_transferencia_Entonces_queda_REJECTED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"ACC-NO-EXISTS\",\n  \"amount\": 1.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dada_una_cuenta_destino_inexistente_Cuando_se_crea_una_transferencia_Entonces_responde_201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Dada_una_cuenta_destino_inexistente_Cuando_se_crea_una_transferencia_Entonces_queda_REJECTED\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('REJECTED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04_Dadas_entradas_invalidas_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+      "item": [
+        {
+          "name": "Dado_un_cuerpo_nulo_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "null",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_cuerpo_nulo_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_origen_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 1.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_origen_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_destino_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"amount\": 1.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_destino_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_monto_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_monto_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dada_una_moneda_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 1.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dada_una_moneda_ausente_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_origen_en_blanco_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"   \",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 1.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_origen_en_blanco_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_monto_negativo_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": -0.01,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_monto_negativo_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_monto_con_mas_de_dos_decimales_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 1.001,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_monto_con_mas_de_dos_decimales_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dada_una_moneda_invalida_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 1.00,\n  \"currency\": \"ZZZ\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dada_una_moneda_invalida_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_monto_no_numerico_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": \"abc\",\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_monto_no_numerico_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dado_un_monto_cero_Cuando_se_crea_una_transferencia_Entonces_responde_400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 0.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_monto_cero_Cuando_se_crea_una_transferencia_Entonces_responde_400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05_Dado_un_id_inexistente_Cuando_se_consulta_Entonces_responde_404",
+      "item": [
+        {
+          "name": "Dado_un_id_inexistente_Cuando_se_consulta_una_transferencia_Entonces_responde_404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/transactions/00000000-0000-0000-0000-000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_un_id_inexistente_Cuando_se_consulta_una_transferencia_Entonces_responde_404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06_Dado_el_fallo_de_confirmacion_en_dev_Cuando_se_crea_una_transferencia_Entonces_se_compensa",
+      "description": "Requiere que orquestador y Ledger estén arrancados con el perfil dev. No se debe ejecutar contra producción.",
+      "item": [
+        {
+          "name": "Dado_el_header_de_fallo_en_dev_Cuando_falla_ConfirmTransaction_Entonces_queda_CANCELLED_COMPENSATED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Dev-Fail-Confirm",
+                "value": "unavailable"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 25.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Dado_el_header_de_fallo_en_dev_Cuando_falla_ConfirmTransaction_Entonces_responde_201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test(\"Dado_el_header_de_fallo_en_dev_Cuando_falla_ConfirmTransaction_Entonces_queda_CANCELLED_COMPENSATED\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('CANCELLED_COMPENSATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07_Dados_bordes_no_definidos_Cuando_se_ejecutan_Entonces_revelan_la_regla_pendiente",
+      "description": "Solicitudes desactivadas por defecto. El origen igual a destino no tiene una regla de negocio aprobada; la inspección SSE es manual.",
+      "item": [
+        {
+          "name": "Dada_la_misma_cuenta_Cuando_se_crea_una_transferencia_Entonces_se_documenta_el_comportamiento_actual",
+          "disabled": true,
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{sourceAccountId}}\",\n  \"amount\": 1.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          }
+        },
+        {
+          "name": "Dado_un_stream_SSE_Cuando_se_abre_desde_Postman_Entonces_se_inspecciona_manualmente",
+          "disabled": true,
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/stream"
+          }
+        }
+      ]
+    }
+  ]
+}
