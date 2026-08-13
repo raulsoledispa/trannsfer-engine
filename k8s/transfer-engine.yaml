@@ -1,0 +1,334 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: transfer-engine
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: orchestrator-database-credentials
+  namespace: transfer-engine
+type: Opaque
+stringData:
+  POSTGRES_USER: orchestrator
+  POSTGRES_PASSWORD: change-me-before-deploying
+  POSTGRES_DB: orchestrator
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ledger-database-credentials
+  namespace: transfer-engine
+type: Opaque
+stringData:
+  POSTGRES_USER: ledger
+  POSTGRES_PASSWORD: change-me-before-deploying
+  POSTGRES_DB: ledger
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator-database
+  namespace: transfer-engine
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: orchestrator-database
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: orchestrator-database
+  namespace: transfer-engine
+spec:
+  serviceName: orchestrator-database
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orchestrator-database
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orchestrator-database
+    spec:
+      containers:
+        - name: postgresql
+          image: postgres:16.4-alpine
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: orchestrator-database-credentials
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger-database
+  namespace: transfer-engine
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: ledger-database
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ledger-database
+  namespace: transfer-engine
+spec:
+  serviceName: ledger-database
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ledger-database
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ledger-database
+    spec:
+      containers:
+        - name: postgresql
+          image: postgres:16.4-alpine
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: ledger-database-credentials
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 1
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger-service
+  namespace: transfer-engine
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ledger-service
+  ports:
+    - name: grpc
+      port: 9000
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger-service
+  namespace: transfer-engine
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ledger-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ledger-service
+    spec:
+      containers:
+        - name: ledger-service
+          image: bank/ledger-service-jvm:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9000
+          env:
+            - name: QUARKUS_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: ledger-database-credentials
+                  key: POSTGRES_USER
+            - name: QUARKUS_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ledger-database-credentials
+                  key: POSTGRES_PASSWORD
+            - name: QUARKUS_DATASOURCE_REACTIVE_URL
+              value: postgresql://ledger-database:5432/ledger
+            - name: QUARKUS_DATASOURCE_JDBC_URL
+              value: jdbc:postgresql://ledger-database:5432/ledger
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 768Mi
+            limits:
+              cpu: 1
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator-service
+  namespace: transfer-engine
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: orchestrator-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orchestrator-service
+  namespace: transfer-engine
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orchestrator-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orchestrator-service
+    spec:
+      containers:
+        - name: orchestrator-service
+          image: bank/orchestrator-service-jvm:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: QUARKUS_GRPC_CLIENTS_LEDGER_SERVICE_HOST
+              value: ledger-service
+            - name: QUARKUS_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: orchestrator-database-credentials
+                  key: POSTGRES_USER
+            - name: QUARKUS_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: orchestrator-database-credentials
+                  key: POSTGRES_PASSWORD
+            - name: QUARKUS_DATASOURCE_JDBC_URL
+              value: jdbc:postgresql://orchestrator-database:5432/orchestrator
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1
+              memory: 768Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ledger-service-ingress
+  namespace: transfer-engine
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ledger-service
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: orchestrator-service
+      ports:
+        - protocol: TCP
+          port: 9000

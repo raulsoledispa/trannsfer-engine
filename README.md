@@ -1,5 +1,27 @@
 # transfer-engine
 
+## Kubernetes deployment
+
+The [Kubernetes manifest](k8s/transfer-engine.yaml) deploys both services with their own PostgreSQL StatefulSet, persistent volume, resource limits, and health probes.
+
+Before applying it, replace the two `change-me-before-deploying` passwords and publish the JVM images to an image registry accessible by the cluster:
+
+```shell
+./mvnw -pl ledger-service -am package
+docker build -f ledger-service/src/main/docker/Dockerfile.jvm -t bank/ledger-service-jvm:latest ledger-service
+
+./mvnw -pl orchestrator-service -am package
+docker build -f orchestrator-service/src/main/docker/Dockerfile.jvm -t bank/orchestrator-service-jvm:latest orchestrator-service
+```
+
+Update the image references in the manifest if your registry uses a different name, then apply it:
+
+```shell
+kubectl apply -f k8s/transfer-engine.yaml
+```
+
+Resources are deployed to the `transfer-engine` namespace. The ledger gRPC endpoint is internal-only and accepts calls from the orchestrator on port `9000`.
+
 This project uses Quarkus, the Supersonic Subatomic Java Framework.
 
 If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
@@ -34,4 +56,3 @@ If you want to build an _über-jar_, execute the following command:
 ```
 
 The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
-
