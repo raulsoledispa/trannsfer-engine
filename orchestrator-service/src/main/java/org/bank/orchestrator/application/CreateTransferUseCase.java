@@ -1,7 +1,6 @@
 package org.bank.orchestrator.application;
 
 import jakarta.enterprise.context.ApplicationScoped;
-import java.util.UUID;
 import org.bank.orchestrator.domain.ConfirmOutcome;
 import org.bank.orchestrator.domain.CompensateOutcome;
 import org.bank.orchestrator.domain.LedgerPort;
@@ -9,6 +8,7 @@ import org.bank.orchestrator.domain.ReserveOutcome;
 import org.bank.orchestrator.domain.TransactionId;
 import org.bank.orchestrator.domain.TransactionEventPublisher;
 import org.bank.orchestrator.domain.Transfer;
+import org.bank.orchestrator.domain.TransferCreation;
 import org.bank.orchestrator.domain.TransferRepository;
 
 @ApplicationScoped
@@ -29,11 +29,18 @@ public class CreateTransferUseCase {
 
     public CreateTransferResult createTransfer(CreateTransferCommand command) {
         Transfer pending = Transfer.open(
-                new TransactionId(UUID.randomUUID().toString()),
+                command.transactionId(),
                 command.sourceAccountId(),
                 command.targetAccountId(),
                 command.amount());
-        saveAndPublish(pending);
+        return switch (transferRepository.createIfAbsent(pending)) {
+            case TransferCreation.Created ignored -> createNewTransfer(pending);
+            case TransferCreation.AlreadyExists alreadyExists -> existingTransfer(command, alreadyExists.transfer());
+        };
+    }
+
+    private CreateTransferResult createNewTransfer(Transfer pending) {
+        transactionEventPublisher.publish(pending);
 
         ReserveOutcome reserveOutcome = ledgerPort.reserveFunds(
                 pending.transactionId(), pending.sourceAccountId(), pending.targetAccountId(), pending.amount());
@@ -93,5 +100,17 @@ public class CreateTransferUseCase {
     private void saveAndPublish(Transfer transfer) {
         transferRepository.save(transfer);
         transactionEventPublisher.publish(transfer);
+    }
+
+    private static CreateTransferResult conflictingInstruction(TransactionId transactionId) {
+        throw new IllegalArgumentException(
+                "transactionId " + transactionId.value() + " is already associated with another transfer");
+    }
+
+    private static CreateTransferResult existingTransfer(CreateTransferCommand command, Transfer existing) {
+        if (!existing.hasSameInstructionAs(command.sourceAccountId(), command.targetAccountId(), command.amount())) {
+            return conflictingInstruction(command.transactionId());
+        }
+        return new CreateTransferResult.Existing(existing);
     }
 }

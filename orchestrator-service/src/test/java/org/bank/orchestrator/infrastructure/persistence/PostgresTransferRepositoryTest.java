@@ -9,6 +9,7 @@ import org.bank.orchestrator.domain.AccountId;
 import org.bank.orchestrator.domain.Money;
 import org.bank.orchestrator.domain.TransactionId;
 import org.bank.orchestrator.domain.Transfer;
+import org.bank.orchestrator.domain.TransferCreation;
 import org.bank.orchestrator.domain.TransferStatus;
 import org.junit.jupiter.api.Test;
 import jakarta.inject.Inject;
@@ -22,11 +23,12 @@ class PostgresTransferRepositoryTest {
     PostgresTransferRepository repository;
 
     @Test
-    void givenANewTransfer_whenSavingAndFindingIt_thenItIsReconstituted() {
+    void givenANewTransfer_whenCreatingIt_thenItIsPersisted() {
         Transfer transfer = transfer("transfer-persistence-created");
 
-        repository.save(transfer);
+        TransferCreation result = repository.createIfAbsent(transfer);
 
+        assertThat(result).isEqualTo(new TransferCreation.Created());
         assertThat(repository.findBy(transfer.transactionId())).hasValueSatisfying(found -> {
             assertThat(found.transactionId()).isEqualTo(transfer.transactionId());
             assertThat(found.sourceAccountId()).isEqualTo(transfer.sourceAccountId());
@@ -34,6 +36,26 @@ class PostgresTransferRepositoryTest {
             assertThat(found.amount()).isEqualTo(transfer.amount());
             assertThat(found.status()).isEqualTo(TransferStatus.PENDING);
         });
+    }
+
+    @Test
+    void givenAnExistingTransfer_whenCreatingItAgain_thenThePersistedTransferIsReturnedWithoutChangingIt() {
+        Transfer original = transfer("transfer-persistence-duplicate");
+        Transfer conflicting = Transfer.open(
+                original.transactionId(),
+                new AccountId("another-source-account"),
+                original.targetAccountId(),
+                original.amount());
+        repository.createIfAbsent(original);
+
+        TransferCreation result = repository.createIfAbsent(conflicting);
+
+        assertThat(result).isInstanceOf(TransferCreation.AlreadyExists.class);
+        Transfer existing = ((TransferCreation.AlreadyExists) result).transfer();
+        assertThat(existing.transactionId()).isEqualTo(original.transactionId());
+        assertThat(existing.sourceAccountId()).isEqualTo(original.sourceAccountId());
+        assertThat(existing.targetAccountId()).isEqualTo(original.targetAccountId());
+        assertThat(existing.amount()).isEqualTo(original.amount());
     }
 
     @Test

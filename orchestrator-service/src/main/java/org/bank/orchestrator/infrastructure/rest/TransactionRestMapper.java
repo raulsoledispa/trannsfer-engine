@@ -11,21 +11,24 @@ final class TransactionRestMapper {
     private TransactionRestMapper() {
     }
 
-    static CreateTransferCommand toCommand(CreateTransactionRequest request) {
+    static CreateTransferCommand toCommand(CreateTransactionRequest request, String idempotencyKey) {
         if (request == null) {
             throw new IllegalArgumentException("request must not be null");
         }
-        if (request.sourceAccountId() == null
+        if (idempotencyKey == null
+                || idempotencyKey.isBlank()
+                || request.sourceAccountId() == null
                 || request.targetAccountId() == null
                 || request.amount() == null
                 || request.currency() == null) {
-            throw new IllegalArgumentException("sourceAccountId, targetAccountId, amount and currency are required");
+            throw new IllegalArgumentException("Idempotency-Key, sourceAccountId, targetAccountId, amount and currency are required");
         }
         Money amount = new Money(request.amount(), Currency.getInstance(request.currency()));
         if (!amount.isPositive()) {
             throw new IllegalArgumentException("amount must be greater than zero");
         }
         return new CreateTransferCommand(
+                new org.bank.orchestrator.domain.TransactionId(idempotencyKey),
                 new AccountId(request.sourceAccountId()),
                 new AccountId(request.targetAccountId()),
                 amount);

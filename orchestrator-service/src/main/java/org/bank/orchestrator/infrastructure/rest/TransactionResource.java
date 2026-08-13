@@ -4,6 +4,7 @@ import io.smallrye.common.annotation.RunOnVirtualThread;
 import io.smallrye.mutiny.Multi;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -38,9 +39,10 @@ public class TransactionResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @RunOnVirtualThread
-    public Response createTransaction(CreateTransactionRequest request) {
-        CreateTransferResult result = createTransferUseCase.createTransfer(TransactionRestMapper.toCommand(request));
-        return Response.status(Response.Status.CREATED).entity(TransactionRestMapper.toResponse(transferFrom(result))).build();
+    public Response createTransaction(
+            CreateTransactionRequest request, @HeaderParam("Idempotency-Key") String idempotencyKey) {
+        CreateTransferResult result = createTransferUseCase.createTransfer(TransactionRestMapper.toCommand(request, idempotencyKey));
+        return Response.status(statusFor(result)).entity(TransactionRestMapper.toResponse(transferFrom(result))).build();
     }
 
     @GET
@@ -64,10 +66,15 @@ public class TransactionResource {
 
     private static org.bank.orchestrator.domain.Transfer transferFrom(CreateTransferResult result) {
         return switch (result) {
+            case CreateTransferResult.Existing existing -> existing.transfer();
             case CreateTransferResult.Completed completed -> completed.transfer();
             case CreateTransferResult.Rejected rejected -> rejected.transfer();
             case CreateTransferResult.CancelledCompensated cancelled -> cancelled.transfer();
             case CreateTransferResult.CompensationFailed failed -> failed.transfer();
         };
+    }
+
+    private static Response.Status statusFor(CreateTransferResult result) {
+        return result instanceof CreateTransferResult.Existing ? Response.Status.OK : Response.Status.CREATED;
     }
 }

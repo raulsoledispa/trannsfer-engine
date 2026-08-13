@@ -40,8 +40,8 @@ class TransactionResourceTest {
         when(createTransferUseCase.createTransfer(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new CreateTransferResult.Completed(transfer));
 
-        var response = resource.createTransaction(new CreateTransactionRequest(
-                "source-account", "target-account", new BigDecimal("25.00"), "USD"));
+        var response = resource.createTransaction(
+                new CreateTransactionRequest("source-account", "target-account", new BigDecimal("25.00"), "USD"), "transaction-1");
 
         assertThat(response.getStatus()).isEqualTo(201);
         assertThat(response.getEntity())
@@ -64,7 +64,7 @@ class TransactionResourceTest {
         var mapper = new IllegalArgumentExceptionMapper();
 
         assertThatThrownBy(() -> resource.createTransaction(
-                        new CreateTransactionRequest(null, "target-account", new BigDecimal("25.00"), "USD")))
+                        new CreateTransactionRequest(null, "target-account", new BigDecimal("25.00"), "USD"), "transaction-1"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .satisfies(exception -> assertThat(mapper.toResponse((IllegalArgumentException) exception).getStatus())
                         .isEqualTo(400));
@@ -75,11 +75,35 @@ class TransactionResourceTest {
         var mapper = new IllegalArgumentExceptionMapper();
 
         assertThatThrownBy(() -> resource.createTransaction(
-                        new CreateTransactionRequest("source-account", "target-account", BigDecimal.ZERO, "USD")))
+                        new CreateTransactionRequest("source-account", "target-account", BigDecimal.ZERO, "USD"), "transaction-1"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .satisfies(exception -> assertThat(mapper.toResponse((IllegalArgumentException) exception).getStatus())
                         .isEqualTo(400));
         verifyNoInteractions(createTransferUseCase);
+    }
+
+    @Test
+    void givenNoIdempotencyKey_whenCreatingATransfer_thenItIsRejectedAsBadRequestWithoutCallingTheUseCase() {
+        var mapper = new IllegalArgumentExceptionMapper();
+
+        assertThatThrownBy(() -> resource.createTransaction(
+                        new CreateTransactionRequest("source-account", "target-account", new BigDecimal("25.00"), "USD"), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .satisfies(exception -> assertThat(mapper.toResponse((IllegalArgumentException) exception).getStatus())
+                        .isEqualTo(400));
+        verifyNoInteractions(createTransferUseCase);
+    }
+
+    @Test
+    void givenAnExistingTransferResult_whenCreatingATransfer_thenItReturnsOk() {
+        Transfer transfer = transfer(TransferStatus.COMPLETED);
+        when(createTransferUseCase.createTransfer(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new CreateTransferResult.Existing(transfer));
+
+        var response = resource.createTransaction(
+                new CreateTransactionRequest("source-account", "target-account", new BigDecimal("25.00"), "USD"), "transaction-1");
+
+        assertThat(response.getStatus()).isEqualTo(200);
     }
 
     private static Transfer transfer(TransferStatus status) {

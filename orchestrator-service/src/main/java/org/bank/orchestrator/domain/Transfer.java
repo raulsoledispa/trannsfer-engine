@@ -60,6 +60,12 @@ public final class Transfer {
         return status;
     }
 
+    public boolean hasSameInstructionAs(AccountId sourceAccountId, AccountId targetAccountId, Money amount) {
+        return this.sourceAccountId.equals(sourceAccountId)
+                && this.targetAccountId.equals(targetAccountId)
+                && this.amount.equals(amount);
+    }
+
     public Transfer fundsReserved() {
         requireStatus(TransferStatus.PENDING, "reserve funds");
         return withStatus(TransferStatus.RESERVED);

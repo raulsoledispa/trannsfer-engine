@@ -1,12 +1,14 @@
 package org.bank.orchestrator.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -18,6 +20,7 @@ import org.bank.orchestrator.domain.Money;
 import org.bank.orchestrator.domain.ReserveOutcome;
 import org.bank.orchestrator.domain.TransactionId;
 import org.bank.orchestrator.domain.Transfer;
+import org.bank.orchestrator.domain.TransferCreation;
 import org.bank.orchestrator.domain.TransferRepository;
 import org.bank.orchestrator.domain.TransferStatus;
 import org.bank.orchestrator.domain.TransactionEventPublisher;
@@ -43,6 +46,7 @@ class CreateTransferUseCaseTest {
         transferRepository = mock(TransferRepository.class);
         transactionEventPublisher = mock(TransactionEventPublisher.class);
         useCase = new CreateTransferUseCase(ledgerPort, transferRepository, transactionEventPublisher);
+        when(transferRepository.createIfAbsent(any())).thenReturn(new TransferCreation.Created());
     }
 
     @Test
@@ -52,14 +56,14 @@ class CreateTransferUseCaseTest {
                 .thenAnswer(invocation -> new ConfirmOutcome.Confirmed(invocation.getArgument(0)));
 
         CreateTransferResult result = useCase.createTransfer(new CreateTransferCommand(
-                SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("100.00")));
+                new TransactionId("transaction-1"), SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("100.00")));
 
         assertThat(result).isInstanceOf(CreateTransferResult.Completed.class);
         assertThat(((CreateTransferResult.Completed) result).transfer().status())
                 .isEqualTo(TransferStatus.COMPLETED);
 
         InOrder ordered = inOrder(transferRepository, ledgerPort, transactionEventPublisher);
-        ordered.verify(transferRepository).save(hasStatus(TransferStatus.PENDING));
+        ordered.verify(transferRepository).createIfAbsent(hasStatus(TransferStatus.PENDING));
         ordered.verify(transactionEventPublisher).publish(hasStatus(TransferStatus.PENDING));
         ordered.verify(ledgerPort).reserveFunds(any(), eq(SOURCE_ACCOUNT_ID), eq(TARGET_ACCOUNT_ID), eq(usd("100.00")));
         ordered.verify(transferRepository).save(hasStatus(TransferStatus.RESERVED));
@@ -84,7 +88,7 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.Rejected.class);
-        assertPersistedStatuses(TransferStatus.PENDING, TransferStatus.REJECTED);
+        assertPersistedStatuses(TransferStatus.REJECTED);
         verify(ledgerPort, never()).confirmTransaction(any());
         verify(ledgerPort, never()).compensateTransaction(any());
     }
@@ -97,7 +101,7 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.Rejected.class);
-        assertPersistedStatuses(TransferStatus.PENDING, TransferStatus.REJECTED);
+        assertPersistedStatuses(TransferStatus.REJECTED);
         verify(ledgerPort, never()).confirmTransaction(any());
         verify(ledgerPort, never()).compensateTransaction(any());
     }
@@ -113,8 +117,7 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.CancelledCompensated.class);
-        assertPersistedStatuses(
-                TransferStatus.PENDING, TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
+        assertPersistedStatuses(TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
         verify(ledgerPort).compensateTransaction(any());
     }
 
@@ -129,8 +132,7 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.CancelledCompensated.class);
-        assertPersistedStatuses(
-                TransferStatus.PENDING, TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
+        assertPersistedStatuses(TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
     }
 
     @Test
@@ -143,8 +145,7 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.CancelledCompensated.class);
-        assertPersistedStatuses(
-                TransferStatus.PENDING, TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
+        assertPersistedStatuses(TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
     }
 
     @Test
@@ -158,8 +159,7 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.CancelledCompensated.class);
-        assertPersistedStatuses(
-                TransferStatus.PENDING, TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
+        assertPersistedStatuses(TransferStatus.RESERVED, TransferStatus.CANCELLED_COMPENSATED);
     }
 
     @Test
@@ -172,8 +172,38 @@ class CreateTransferUseCaseTest {
         CreateTransferResult result = useCase.createTransfer(command());
 
         assertThat(result).isInstanceOf(CreateTransferResult.CompensationFailed.class);
-        assertPersistedStatuses(TransferStatus.PENDING, TransferStatus.RESERVED, TransferStatus.COMPENSATION_FAILED);
+        assertPersistedStatuses(TransferStatus.RESERVED, TransferStatus.COMPENSATION_FAILED);
         verify(transactionEventPublisher).publish(hasStatus(TransferStatus.COMPENSATION_FAILED));
+    }
+
+    @Test
+    void givenAnExistingTransferForTheSameInstruction_whenCreatingATransfer_thenItIsReturnedWithoutCallingTheLedger() {
+        Transfer existing = Transfer.reconstitute(
+                new TransactionId("transaction-1"), SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("100.00"), TransferStatus.COMPLETED);
+        when(transferRepository.createIfAbsent(any())).thenReturn(new TransferCreation.AlreadyExists(existing));
+
+        CreateTransferResult result = useCase.createTransfer(command());
+
+        assertThat(result).isEqualTo(new CreateTransferResult.Existing(existing));
+        verify(ledgerPort, never()).reserveFunds(any(), any(), any(), any());
+        verify(transferRepository, never()).save(any());
+        verifyNoInteractions(transactionEventPublisher);
+    }
+
+    @Test
+    void givenAnExistingTransferForADifferentInstruction_whenCreatingATransfer_thenTheIdempotencyKeyIsRejected() {
+        TransactionId transactionId = new TransactionId("transaction-1");
+        Transfer existing = Transfer.reconstitute(
+                transactionId, SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("100.00"), TransferStatus.COMPLETED);
+        when(transferRepository.createIfAbsent(any())).thenReturn(new TransferCreation.AlreadyExists(existing));
+        CreateTransferCommand conflicting = new CreateTransferCommand(
+                transactionId, SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("101.00"));
+
+        assertThatThrownBy(() -> useCase.createTransfer(conflicting))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("transactionId transaction-1 is already associated with another transfer");
+        verifyNoInteractions(ledgerPort, transactionEventPublisher);
+        verify(transferRepository, never()).save(any());
     }
 
     private void givenReservationSucceeds() {
@@ -189,7 +219,7 @@ class CreateTransferUseCaseTest {
     }
 
     private static CreateTransferCommand command() {
-        return new CreateTransferCommand(SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("100.00"));
+        return new CreateTransferCommand(new TransactionId("transaction-1"), SOURCE_ACCOUNT_ID, TARGET_ACCOUNT_ID, usd("100.00"));
     }
 
     private static Transfer hasStatus(TransferStatus status) {
