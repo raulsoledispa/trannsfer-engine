@@ -5,6 +5,19 @@
     "description": "Pruebas del API REST público del orquestador. Ejecute contra un catálogo de desarrollo reiniciado: ACC-100 = 1000.00 USD y ACC-200 = 500.00 USD. Las solicitudes están ordenadas para el Collection Runner. El grupo de fallo inducido requiere ambos servicios en perfil dev.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.request.method === 'POST' && pm.request.url.toString().endsWith('/api/v1/transactions') && !pm.request.headers.has('Idempotency-Key')) {",
+          "    pm.request.headers.upsert({ key: 'Idempotency-Key', value: pm.variables.replaceIn('{{$guid}}') });",
+          "}"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
       "key": "baseUrl",
@@ -712,7 +725,98 @@
       ]
     },
     {
-      "name": "07_Dados_bordes_no_definidos_Cuando_se_ejecutan_Entonces_revelan_la_regla_pendiente",
+      "name": "07_Dada_la_misma_clave_de_idempotencia_Cuando_se_reintenta_Entonces_no_duplica_la_transferencia",
+      "description": "La primera solicitud crea la transferencia; la segunda repite exactamente la misma instruccion y debe devolver el recurso existente.",
+      "item": [
+        {
+          "name": "Dada_una_clave_nueva_Cuando_se_crea_una_transferencia_Entonces_responde_201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('retryIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Dada_una_clave_nueva_Cuando_se_crea_una_transferencia_Entonces_responde_201', function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set('retryTransactionId', pm.response.json().transactionId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{retryIdempotencyKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 10.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          }
+        },
+        {
+          "name": "Dada_la_misma_clave_y_cuerpo_Cuando_se_reintenta_Entonces_responde_200_sin_duplicar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Dada_la_misma_clave_y_cuerpo_Cuando_se_reintenta_Entonces_responde_200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Dada_la_misma_clave_y_cuerpo_Cuando_se_reintenta_Entonces_devuelve_la_misma_transferencia', function () { pm.expect(pm.response.json().transactionId).to.eql(pm.collectionVariables.get('retryTransactionId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{retryIdempotencyKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAccountId\": \"{{sourceAccountId}}\",\n  \"targetAccountId\": \"{{targetAccountId}}\",\n  \"amount\": 10.00,\n  \"currency\": \"{{currency}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/transactions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08_Dados_bordes_no_definidos_Cuando_se_ejecutan_Entonces_revelan_la_regla_pendiente",
       "description": "Solicitudes desactivadas por defecto. El origen igual a destino no tiene una regla de negocio aprobada; la inspección SSE es manual.",
       "item": [
         {
