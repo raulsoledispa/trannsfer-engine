@@ -9,6 +9,7 @@ import org.eclipse.microprofile.faulttolerance.CircuitBreaker;
 import org.eclipse.microprofile.faulttolerance.Fallback;
 import org.eclipse.microprofile.faulttolerance.Retry;
 import org.eclipse.microprofile.faulttolerance.Timeout;
+import org.eclipse.microprofile.faulttolerance.exceptions.TimeoutException;
 import org.bank.contracts.ledger.v1.LedgerService;
 import org.bank.orchestrator.application.LedgerTransportFailure;
 import org.bank.orchestrator.domain.AccountId;
@@ -18,10 +19,26 @@ import org.bank.orchestrator.domain.LedgerPort;
 import org.bank.orchestrator.domain.Money;
 import org.bank.orchestrator.domain.ReserveOutcome;
 import org.bank.orchestrator.domain.TransactionId;
-import org.bank.orchestrator.infrastructure.fault.DevConfirmFailureGrpcClientInterceptor;
 import org.bank.orchestrator.infrastructure.trace.TraceIdGrpcClientInterceptor;
 import org.jboss.logging.Logger;
 
+/**
+ * A timeout is retried like any other transient transport failure (ADR-005). It is the one
+ * failure whose outcome is genuinely unknown — the call may have reached the ledger and
+ * committed — so giving up would strand a reservation with no way to reconcile it.
+ *
+ * <p>Retrying is safe because every ledger operation is idempotent on the transaction id: a
+ * repeated reserve returns the existing reservation without debiting again, a repeated confirm
+ * short-circuits on an already-confirmed reservation, and a repeated compensation finds nothing
+ * pending to release. The retry therefore re-asks rather than re-executes, and resolves the
+ * ambiguity instead of leaving it behind.
+ *
+ * <p>{@code retryOn} and {@code failOn} name the same failures on purpose: ADR-005 has one
+ * definition of a transient transport fault, and a fault worth retrying is also evidence the
+ * ledger is unwell. Note the circuit breaker sits inside the retry, so it scores every attempt
+ * rather than the final outcome — a call that succeeds on its second attempt still records the
+ * first as a failure.
+ */
 @ApplicationScoped
 public class GrpcLedgerAdapter implements LedgerPort {
 
@@ -32,15 +49,14 @@ public class GrpcLedgerAdapter implements LedgerPort {
     public GrpcLedgerAdapter(
             @GrpcClient("ledger-service")
                     @RegisterClientInterceptor(TraceIdGrpcClientInterceptor.class)
-                    @RegisterClientInterceptor(DevConfirmFailureGrpcClientInterceptor.class)
                     LedgerService ledgerService) {
         this.ledgerService = ledgerService;
     }
 
     @Override
     @Timeout
-    @Retry(retryOn = RetryableLedgerFailure.class)
-    @CircuitBreaker(failOn = RetryableLedgerFailure.class)
+    @Retry(retryOn = {RetryableLedgerFailure.class, TimeoutException.class})
+    @CircuitBreaker(failOn = {RetryableLedgerFailure.class, TimeoutException.class})
     @Bulkhead
     @Fallback(fallbackMethod = "reserveFallback")
     public ReserveOutcome reserveFunds(
@@ -57,8 +73,8 @@ public class GrpcLedgerAdapter implements LedgerPort {
 
     @Override
     @Timeout
-    @Retry(retryOn = RetryableLedgerFailure.class)
-    @CircuitBreaker(failOn = RetryableLedgerFailure.class)
+    @Retry(retryOn = {RetryableLedgerFailure.class, TimeoutException.class})
+    @CircuitBreaker(failOn = {RetryableLedgerFailure.class, TimeoutException.class})
     @Bulkhead
     @Fallback(fallbackMethod = "confirmFallback")
     public ConfirmOutcome confirmTransaction(TransactionId transactionId) {
@@ -74,8 +90,8 @@ public class GrpcLedgerAdapter implements LedgerPort {
 
     @Override
     @Timeout
-    @Retry(retryOn = RetryableLedgerFailure.class)
-    @CircuitBreaker(failOn = RetryableLedgerFailure.class)
+    @Retry(retryOn = {RetryableLedgerFailure.class, TimeoutException.class})
+    @CircuitBreaker(failOn = {RetryableLedgerFailure.class, TimeoutException.class})
     @Bulkhead
     @Fallback(fallbackMethod = "compensateFallback")
     public CompensateOutcome compensateTransaction(TransactionId transactionId) {

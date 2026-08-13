@@ -275,7 +275,7 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            - name: QUARKUS_GRPC_CLIENTS_LEDGER_SERVICE_HOST
+            - name: LEDGER_GRPC_HOST
               value: ledger-service
             - name: QUARKUS_DATASOURCE_USERNAME
               valueFrom:

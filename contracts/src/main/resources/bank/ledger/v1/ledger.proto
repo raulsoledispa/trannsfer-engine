@@ -5,14 +5,7 @@ package bank.ledger.v1;
 option java_multiple_files = true;
 option java_package = "org.bank.contracts.ledger.v1";
 
-// account-ledger-service: the accounting core. Closed to the outside; reachable
-// only from orchestrator-service over this contract.
-//
-// Every business outcome (insufficient funds, unknown account, illegal Saga
-// step) travels as a field of the response `oneof`, never as a gRPC status.
-// This is what lets the orchestrator's retry policy whitelist only transport
-// failures (UNAVAILABLE, DEADLINE_EXCEEDED) and never a business rejection —
-// see ADR-005.
+
 service LedgerService {
   rpc ReserveFunds(ReserveFundsRequest) returns (ReserveFundsResponse);
   rpc ConfirmTransaction(ConfirmTransactionRequest) returns (ConfirmTransactionResponse);

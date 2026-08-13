@@ -18,7 +18,7 @@ class DevConfirmFailureGrpcServerInterceptorTest {
     private static final Metadata.Key<String> FAILURE =
             Metadata.Key.of("x-dev-fail-confirm", Metadata.ASCII_STRING_MARSHALLER);
 
-    private final DevConfirmFailureGrpcServerInterceptor interceptor = new DevConfirmFailureGrpcServerInterceptor();
+    private final DevConfirmFailureGrpcServerInterceptor interceptor = new DevConfirmFailureGrpcServerInterceptor(true);
 
     @Test
     void givenTheDevFailureHeader_whenConfirmingTransaction_thenUnavailableIsReturnedBeforeTheHandlerRuns() {
@@ -39,6 +39,20 @@ class DevConfirmFailureGrpcServerInterceptorTest {
         var handlerInvoked = new AtomicBoolean();
 
         interceptor.interceptCall(call, new Metadata(), handler(handlerInvoked));
+
+        assertThat(handlerInvoked).isTrue();
+        assertThat(call.closedStatus).isNull();
+    }
+
+    @Test
+    void givenTheDevFailureIsDisabled_whenConfirmingTransaction_thenTheHandlerRunsNormally() {
+        var disabledInterceptor = new DevConfirmFailureGrpcServerInterceptor(false);
+        var call = new CapturingServerCall<>(LedgerServiceGrpc.getConfirmTransactionMethod());
+        var headers = new Metadata();
+        headers.put(FAILURE, "unavailable");
+        var handlerInvoked = new AtomicBoolean();
+
+        disabledInterceptor.interceptCall(call, headers, handler(handlerInvoked));
 
         assertThat(handlerInvoked).isTrue();
         assertThat(call.closedStatus).isNull();

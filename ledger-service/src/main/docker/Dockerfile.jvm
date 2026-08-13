@@ -73,23 +73,20 @@
 # - NO_PROXY: A comma separated lists of hosts, IP addresses or domains that can be
 #   accessed directly. (example: "foo.example.com,bar.example.com")
 #
-# You can find more information about the UBI base runtime images and their configuration here:
-# https://rh-openjdk.github.io/redhat-openjdk-containers/
-###
-FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:1.24
+FROM eclipse-temurin:21-jre-jammy
 
-ENV LANGUAGE='en_US:en'
+RUN groupadd --system quarkus \
+    && useradd --system --gid quarkus --home-dir /deployments --create-home quarkus
 
+WORKDIR /deployments
 
-# We make four distinct layers so if there are application changes the library layers can be re-used
-COPY --chown=185 target/quarkus-app/lib/ /deployments/lib/
-COPY --chown=185 target/quarkus-app/*.jar /deployments/
-COPY --chown=185 target/quarkus-app/app/ /deployments/app/
-COPY --chown=185 target/quarkus-app/quarkus/ /deployments/quarkus/
+# Keep Quarkus layers separate so dependency layers can be reused between builds.
+COPY --chown=quarkus:quarkus target/quarkus-app/lib/ ./lib/
+COPY --chown=quarkus:quarkus target/quarkus-app/*.jar ./
+COPY --chown=quarkus:quarkus target/quarkus-app/app/ ./app/
+COPY --chown=quarkus:quarkus target/quarkus-app/quarkus/ ./quarkus/
 
 EXPOSE 8080 9000
-USER 185
-ENV JAVA_OPTS_APPEND="-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
-ENV JAVA_APP_JAR="/deployments/quarkus-run.jar"
+USER quarkus
 
-ENTRYPOINT [ "/opt/jboss/container/java/run/run-java.sh" ]
+ENTRYPOINT ["java", "-Dquarkus.http.host=0.0.0.0", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-jar", "/deployments/quarkus-run.jar"]

@@ -13,6 +13,31 @@
         "exec": [
           "if (pm.request.method === 'POST' && pm.request.url.toString().endsWith('/api/v1/transactions') && !pm.request.headers.has('Idempotency-Key')) {",
           "    pm.request.headers.upsert({ key: 'Idempotency-Key', value: pm.variables.replaceIn('{{$guid}}') });",
+          "}",
+          "",
+          "// Cada petición al API lleva su propio X-Trace-Id, salvo que la petición lo fije",
+          "// explícitamente. El prefijo la identifica como venida de esta colección y el sufijo",
+          "// la hace localizable en los logs del orquestador de forma individual.",
+          "// transfer_audit_event.trace_id es varchar(64), de ahí los recortes.",
+          "if (pm.request.url.toString().includes('/api/') && !pm.request.headers.has('X-Trace-Id')) {",
+          "    const prefix = (pm.collectionVariables.get('traceId') || 'postman').slice(0, 50);",
+          "    const suffix = pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').slice(0, 12);",
+          "    pm.request.headers.upsert({ key: 'X-Trace-Id', value: prefix + '-' + suffix });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// El orquestador devuelve el X-Trace-Id recibido, o uno propio si no se envió ninguno.",
+          "// /q/health no pasa por el filtro JAX-RS que lo añade, así que queda fuera.",
+          "if (pm.request.url.toString().includes('/api/')) {",
+          "    pm.test('Dado_un_X-Trace-Id_enviado_Cuando_responde_el_orquestador_Entonces_lo_devuelve_intacto', function () {",
+          "        pm.expect(pm.response.headers.get('X-Trace-Id')).to.eql(pm.request.headers.get('X-Trace-Id'));",
+          "    });",
           "}"
         ]
       }

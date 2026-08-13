@@ -7,11 +7,16 @@ import io.grpc.ClientInterceptor;
 import io.grpc.ForwardingClientCall;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
-import io.quarkus.arc.profile.IfBuildProfile;
+import io.quarkus.grpc.GlobalInterceptor;
 import jakarta.enterprise.context.ApplicationScoped;
 
+// Deliberately not @IfBuildProfile: interceptor registrations are resolved from the build-time
+// class index, which still lists a class whose bean the profile removed, so the pairing breaks
+// channel creation in production. The interceptor therefore ships everywhere and stays inert
+// instead — only DevConfirmFailureRequestFilter, which is dev-only, can ever set the flag it
+// reads, so no header can inject a fault into a production build.
 @ApplicationScoped
-@IfBuildProfile("dev")
+@GlobalInterceptor
 public class DevConfirmFailureGrpcClientInterceptor implements ClientInterceptor {
 
     static final String CONFIRM_TRANSACTION = "bank.ledger.v1.LedgerService/ConfirmTransaction";
