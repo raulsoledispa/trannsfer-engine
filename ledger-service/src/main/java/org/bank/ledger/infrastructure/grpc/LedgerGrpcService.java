@@ -1,6 +1,7 @@
 package org.bank.ledger.infrastructure.grpc;
 
 import io.quarkus.grpc.GrpcService;
+import io.quarkus.grpc.RegisterInterceptor;
 import io.smallrye.mutiny.Uni;
 import org.bank.contracts.ledger.v1.CompensateTransactionRequest;
 import org.bank.contracts.ledger.v1.CompensateTransactionResponse;
@@ -12,9 +13,11 @@ import org.bank.contracts.ledger.v1.ReserveFundsResponse;
 import org.bank.ledger.application.CompensateTransactionUseCase;
 import org.bank.ledger.application.ConfirmTransactionUseCase;
 import org.bank.ledger.application.ReserveFundsUseCase;
+import org.bank.ledger.infrastructure.fault.DevConfirmFailureGrpcServerInterceptor;
 import org.hibernate.reactive.mutiny.Mutiny;
 
 @GrpcService
+@RegisterInterceptor(DevConfirmFailureGrpcServerInterceptor.class)
 public class LedgerGrpcService extends MutinyLedgerServiceGrpc.LedgerServiceImplBase {
 
     private final ReserveFundsUseCase reserveFundsUseCase;

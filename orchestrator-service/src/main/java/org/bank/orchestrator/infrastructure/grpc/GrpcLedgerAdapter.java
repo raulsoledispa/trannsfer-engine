@@ -4,6 +4,11 @@ import io.grpc.StatusRuntimeException;
 import io.quarkus.grpc.GrpcClient;
 import io.quarkus.grpc.RegisterClientInterceptor;
 import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.faulttolerance.Bulkhead;
+import org.eclipse.microprofile.faulttolerance.CircuitBreaker;
+import org.eclipse.microprofile.faulttolerance.Fallback;
+import org.eclipse.microprofile.faulttolerance.Retry;
+import org.eclipse.microprofile.faulttolerance.Timeout;
 import org.bank.contracts.ledger.v1.LedgerService;
 import org.bank.orchestrator.application.LedgerTransportFailure;
 import org.bank.orchestrator.domain.AccountId;
@@ -13,6 +18,7 @@ import org.bank.orchestrator.domain.LedgerPort;
 import org.bank.orchestrator.domain.Money;
 import org.bank.orchestrator.domain.ReserveOutcome;
 import org.bank.orchestrator.domain.TransactionId;
+import org.bank.orchestrator.infrastructure.fault.DevConfirmFailureGrpcClientInterceptor;
 import org.bank.orchestrator.infrastructure.trace.TraceIdGrpcClientInterceptor;
 import org.jboss.logging.Logger;
 
@@ -24,11 +30,19 @@ public class GrpcLedgerAdapter implements LedgerPort {
     private final LedgerService ledgerService;
 
     public GrpcLedgerAdapter(
-            @GrpcClient("ledger-service") @RegisterClientInterceptor(TraceIdGrpcClientInterceptor.class) LedgerService ledgerService) {
+            @GrpcClient("ledger-service")
+                    @RegisterClientInterceptor(TraceIdGrpcClientInterceptor.class)
+                    @RegisterClientInterceptor(DevConfirmFailureGrpcClientInterceptor.class)
+                    LedgerService ledgerService) {
         this.ledgerService = ledgerService;
     }
 
     @Override
+    @Timeout
+    @Retry(retryOn = RetryableLedgerFailure.class)
+    @CircuitBreaker(failOn = RetryableLedgerFailure.class)
+    @Bulkhead
+    @Fallback(fallbackMethod = "reserveFallback")
     public ReserveOutcome reserveFunds(
             TransactionId transactionId, AccountId sourceAccountId, AccountId targetAccountId, Money amount) {
         try {
@@ -42,6 +56,11 @@ public class GrpcLedgerAdapter implements LedgerPort {
     }
 
     @Override
+    @Timeout
+    @Retry(retryOn = RetryableLedgerFailure.class)
+    @CircuitBreaker(failOn = RetryableLedgerFailure.class)
+    @Bulkhead
+    @Fallback(fallbackMethod = "confirmFallback")
     public ConfirmOutcome confirmTransaction(TransactionId transactionId) {
         try {
             return LedgerProtoMapper.toConfirmOutcome(ledgerService
@@ -54,6 +73,11 @@ public class GrpcLedgerAdapter implements LedgerPort {
     }
 
     @Override
+    @Timeout
+    @Retry(retryOn = RetryableLedgerFailure.class)
+    @CircuitBreaker(failOn = RetryableLedgerFailure.class)
+    @Bulkhead
+    @Fallback(fallbackMethod = "compensateFallback")
     public CompensateOutcome compensateTransaction(TransactionId transactionId) {
         try {
             return LedgerProtoMapper.toCompensateOutcome(ledgerService
@@ -71,6 +95,17 @@ public class GrpcLedgerAdapter implements LedgerPort {
                 operation,
                 exception.getStatus().getCode(),
                 exception.getStatus().getDescription());
+        if (exception.getStatus().getCode() == io.grpc.Status.Code.UNAVAILABLE
+                || exception.getStatus().getCode() == io.grpc.Status.Code.DEADLINE_EXCEEDED) {
+            return new RetryableLedgerFailure(operation, exception);
+        }
         return new LedgerTransportFailure("ledger " + operation + " request failed", exception);
+    }
+
+    private static final class RetryableLedgerFailure extends LedgerTransportFailure {
+
+        private RetryableLedgerFailure(String operation, StatusRuntimeException cause) {
+            super("ledger " + operation + " request failed", cause);
+        }
     }
 }

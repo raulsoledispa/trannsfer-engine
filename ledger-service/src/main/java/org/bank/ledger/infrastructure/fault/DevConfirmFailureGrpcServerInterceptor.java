@@ -1,0 +1,31 @@
+package org.bank.ledger.infrastructure.fault;
+
+import io.grpc.Metadata;
+import io.grpc.ServerCall;
+import io.grpc.ServerCallHandler;
+import io.grpc.ServerInterceptor;
+import io.grpc.Status;
+import io.quarkus.arc.profile.IfBuildProfile;
+import jakarta.enterprise.context.ApplicationScoped;
+
+@ApplicationScoped
+@IfBuildProfile("dev")
+public class DevConfirmFailureGrpcServerInterceptor implements ServerInterceptor {
+
+    private static final String CONFIRM_TRANSACTION = "bank.ledger.v1.LedgerService/ConfirmTransaction";
+    private static final Metadata.Key<String> FAILURE =
+            Metadata.Key.of("x-dev-fail-confirm", Metadata.ASCII_STRING_MARSHALLER);
+
+    @Override
+    public <RequestT, ResponseT> ServerCall.Listener<RequestT> interceptCall(
+            ServerCall<RequestT, ResponseT> call,
+            Metadata headers,
+            ServerCallHandler<RequestT, ResponseT> next) {
+        if (CONFIRM_TRANSACTION.equals(call.getMethodDescriptor().getFullMethodName())
+                && "unavailable".equals(headers.get(FAILURE))) {
+            call.close(Status.UNAVAILABLE.withDescription("development confirm failure"), new Metadata());
+            return new ServerCall.Listener<>() {};
+        }
+        return next.startCall(call, headers);
+    }
+}

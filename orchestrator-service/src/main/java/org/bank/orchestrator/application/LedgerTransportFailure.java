@@ -1,6 +1,6 @@
 package org.bank.orchestrator.application;
 
-public final class LedgerTransportFailure extends RuntimeException {
+public class LedgerTransportFailure extends RuntimeException {
 
     public LedgerTransportFailure(String message) {
         super(message);

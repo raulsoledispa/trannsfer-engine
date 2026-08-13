@@ -7,6 +7,7 @@ import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import io.grpc.Channel;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.inject.Inject;
 
 @ApplicationScoped
@@ -25,9 +26,12 @@ public class TraceIdGrpcClientInterceptor implements ClientInterceptor {
         return new ForwardingClientCall.SimpleForwardingClientCall<>(call) {
             @Override
             public void start(Listener<ResponseT> responseListener, Metadata headers) {
-                String traceId = traceContext.traceId();
-                if (traceId != null) {
-                    headers.put(TRACE_ID, traceId);
+                try {
+                    String traceId = traceContext.traceId();
+                    if (traceId != null) {
+                        headers.put(TRACE_ID, traceId);
+                    }
+                } catch (ContextNotActiveException ignored) {
                 }
                 super.start(responseListener, headers);
             }
