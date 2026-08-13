@@ -3,6 +3,7 @@ package org.bank.orchestrator.infrastructure.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -67,6 +68,18 @@ class TransactionResourceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .satisfies(exception -> assertThat(mapper.toResponse((IllegalArgumentException) exception).getStatus())
                         .isEqualTo(400));
+    }
+
+    @Test
+    void givenAZeroAmount_whenCreatingATransfer_thenItIsRejectedAsBadRequestWithoutCallingTheUseCase() {
+        var mapper = new IllegalArgumentExceptionMapper();
+
+        assertThatThrownBy(() -> resource.createTransaction(
+                        new CreateTransactionRequest("source-account", "target-account", BigDecimal.ZERO, "USD")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .satisfies(exception -> assertThat(mapper.toResponse((IllegalArgumentException) exception).getStatus())
+                        .isEqualTo(400));
+        verifyNoInteractions(createTransferUseCase);
     }
 
     private static Transfer transfer(TransferStatus status) {

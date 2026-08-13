@@ -6,9 +6,11 @@ import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
 import io.grpc.Status;
 import io.quarkus.arc.profile.IfBuildProfile;
+import io.quarkus.grpc.GlobalInterceptor;
 import jakarta.enterprise.context.ApplicationScoped;
 
 @ApplicationScoped
+@GlobalInterceptor
 @IfBuildProfile("dev")
 public class DevConfirmFailureGrpcServerInterceptor implements ServerInterceptor {
 

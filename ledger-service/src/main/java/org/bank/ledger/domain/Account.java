@@ -51,6 +51,9 @@ public final class Account {
     }
 
     public ReserveResult reserve(TransactionId transactionId, Money amount) {
+        if (!amount.isPositive()) {
+            throw new IllegalArgumentException("amount must be greater than zero");
+        }
         Reservation existing = reservations.get(transactionId);
         if (existing != null) {
             if (!existing.amount().equals(amount)) {

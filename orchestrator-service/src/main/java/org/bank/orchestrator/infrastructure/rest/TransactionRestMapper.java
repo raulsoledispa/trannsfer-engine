@@ -21,10 +21,14 @@ final class TransactionRestMapper {
                 || request.currency() == null) {
             throw new IllegalArgumentException("sourceAccountId, targetAccountId, amount and currency are required");
         }
+        Money amount = new Money(request.amount(), Currency.getInstance(request.currency()));
+        if (!amount.isPositive()) {
+            throw new IllegalArgumentException("amount must be greater than zero");
+        }
         return new CreateTransferCommand(
                 new AccountId(request.sourceAccountId()),
                 new AccountId(request.targetAccountId()),
-                new Money(request.amount(), Currency.getInstance(request.currency())));
+                amount);
     }
 
     static TransactionResponse toResponse(Transfer transfer) {

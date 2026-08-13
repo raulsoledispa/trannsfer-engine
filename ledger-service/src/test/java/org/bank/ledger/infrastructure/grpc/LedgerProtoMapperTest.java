@@ -63,6 +63,20 @@ class LedgerProtoMapperTest {
         assertThatThrownBy(() -> LedgerProtoMapper.toCommand(request)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void givenAZeroWireAmount_whenMappingToCommand_thenItIsRejectedAtTheBoundary() {
+        ReserveFundsRequest request = ReserveFundsRequest.newBuilder()
+                .setTransactionId("txn-zero")
+                .setSourceAccountId("ACC-100")
+                .setTargetAccountId("ACC-200")
+                .setAmount(Money.newBuilder().setAmount("0.00").setCurrency("USD").build())
+                .build();
+
+        assertThatThrownBy(() -> LedgerProtoMapper.toCommand(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("amount must be greater than zero");
+    }
+
     private static org.bank.ledger.domain.Money usd(String amount) {
         return new org.bank.ledger.domain.Money(new BigDecimal(amount), USD);
     }

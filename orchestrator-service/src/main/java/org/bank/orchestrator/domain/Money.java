@@ -17,4 +17,8 @@ public record Money(BigDecimal amount, Currency currency) {
         }
         amount = amount.setScale(2);
     }
+
+    public boolean isPositive() {
+        return amount.signum() > 0;
+    }
 }

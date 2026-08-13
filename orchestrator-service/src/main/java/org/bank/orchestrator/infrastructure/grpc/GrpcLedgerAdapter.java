@@ -102,6 +102,23 @@ public class GrpcLedgerAdapter implements LedgerPort {
         return new LedgerTransportFailure("ledger " + operation + " request failed", exception);
     }
 
+    ReserveOutcome reserveFallback(
+            TransactionId transactionId, AccountId sourceAccountId, AccountId targetAccountId, Money amount) {
+        throw resilienceFailure("reserve");
+    }
+
+    ConfirmOutcome confirmFallback(TransactionId transactionId) {
+        throw resilienceFailure("confirm");
+    }
+
+    CompensateOutcome compensateFallback(TransactionId transactionId) {
+        throw resilienceFailure("compensate");
+    }
+
+    private static LedgerTransportFailure resilienceFailure(String operation) {
+        return new LedgerTransportFailure("ledger " + operation + " request failed after resilience policy");
+    }
+
     private static final class RetryableLedgerFailure extends LedgerTransportFailure {
 
         private RetryableLedgerFailure(String operation, StatusRuntimeException cause) {

@@ -37,4 +37,13 @@ class GrpcLedgerAdapterTest {
                                 .getCode())
                         .isEqualTo(Status.Code.UNAVAILABLE));
     }
+
+    @Test
+    void givenAnOpenCircuit_whenFallingBackFromConfirmation_thenItRaisesALedgerTransportFailure() {
+        GrpcLedgerAdapter adapter = new GrpcLedgerAdapter(mock(LedgerService.class));
+
+        assertThatThrownBy(() -> adapter.confirmFallback(new TransactionId("transaction-1")))
+                .isInstanceOf(LedgerTransportFailure.class)
+                .hasMessage("ledger confirm request failed after resilience policy");
+    }
 }

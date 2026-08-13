@@ -25,6 +25,9 @@ public final class Transfer {
 
     public static Transfer open(
             TransactionId transactionId, AccountId sourceAccountId, AccountId targetAccountId, Money amount) {
+        if (!amount.isPositive()) {
+            throw new IllegalArgumentException("amount must be greater than zero");
+        }
         return new Transfer(transactionId, sourceAccountId, targetAccountId, amount, TransferStatus.PENDING);
     }
 

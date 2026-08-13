@@ -31,6 +31,10 @@ public record Money(BigDecimal amount, Currency currency) {
         return new Money(amount.subtract(other.amount), currency);
     }
 
+    public boolean isPositive() {
+        return amount.signum() > 0;
+    }
+
     public boolean isLessThan(Money other) {
         requireSameCurrency(other);
         return amount.compareTo(other.amount) < 0;

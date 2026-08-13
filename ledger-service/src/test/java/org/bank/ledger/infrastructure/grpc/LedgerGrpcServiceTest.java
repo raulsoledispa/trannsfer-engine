@@ -87,6 +87,16 @@ class LedgerGrpcServiceTest {
                 .isEqualTo(io.grpc.Status.Code.INVALID_ARGUMENT);
     }
 
+    @Test
+    void givenAZeroAmount_whenReservingThroughGrpc_thenInvalidArgumentIsReturned() {
+        ReserveFundsRequest zeroAmount = reserveRequest("grpc-zero", "ACC-100", "ACC-200", "0.00");
+
+        assertThatThrownBy(() -> await(ledgerService.reserveFunds(zeroAmount)))
+                .isInstanceOf(StatusRuntimeException.class)
+                .extracting(error -> ((StatusRuntimeException) error).getStatus().getCode())
+                .isEqualTo(io.grpc.Status.Code.INVALID_ARGUMENT);
+    }
+
     private static ReserveFundsRequest reserveRequest(String transactionId, String sourceId, String targetId, String amount) {
         return ReserveFundsRequest.newBuilder()
                 .setTransactionId(transactionId)

@@ -31,11 +31,15 @@ final class LedgerProtoMapper {
     }
 
     static ReserveFundsCommand toCommand(ReserveFundsRequest request) {
+        org.bank.ledger.domain.Money amount = toDomainMoney(request.getAmount());
+        if (!amount.isPositive()) {
+            throw new IllegalArgumentException("amount must be greater than zero");
+        }
         return new ReserveFundsCommand(
                 new org.bank.ledger.domain.TransactionId(request.getTransactionId()),
                 new org.bank.ledger.domain.AccountId(request.getSourceAccountId()),
                 new org.bank.ledger.domain.AccountId(request.getTargetAccountId()),
-                toDomainMoney(request.getAmount()));
+                amount);
     }
 
     static ConfirmTransactionCommand toCommand(ConfirmTransactionRequest request) {

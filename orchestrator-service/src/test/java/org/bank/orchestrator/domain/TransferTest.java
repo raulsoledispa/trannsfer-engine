@@ -111,6 +111,17 @@ class TransferTest {
     }
 
     @Test
+    void givenAZeroAmount_whenOpeningATransfer_thenAnIllegalArgumentExceptionIsThrown() {
+        assertThatThrownBy(() -> Transfer.open(
+                        new TransactionId("txn-zero"),
+                        new AccountId("ACC-100"),
+                        new AccountId("ACC-200"),
+                        new Money(BigDecimal.ZERO, USD)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("amount must be greater than zero");
+    }
+
+    @Test
     void givenAnAmountWithMoreThanTwoDecimalPlaces_whenCreatingMoney_thenAnIllegalArgumentExceptionIsThrown() {
         assertThatThrownBy(() -> new Money(new BigDecimal("100.001"), USD))
                 .isInstanceOf(IllegalArgumentException.class);

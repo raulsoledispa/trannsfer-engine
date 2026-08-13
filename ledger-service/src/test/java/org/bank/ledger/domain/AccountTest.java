@@ -41,6 +41,15 @@ class AccountTest {
     }
 
     @Test
+    void givenAZeroAmount_whenReservingFunds_thenAnIllegalArgumentExceptionIsThrown() {
+        Account account = Account.open(ACCOUNT_ID, usd("1000.00"));
+
+        assertThatThrownBy(() -> account.reserve(new TransactionId("txn-zero"), usd("0.00")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("amount must be greater than zero");
+    }
+
+    @Test
     void givenAnExistingReservation_whenReservingTheSameTransactionIdWithTheSameAmount_thenTheResultIsIdempotent() {
         Account account = Account.open(ACCOUNT_ID, usd("1000.00"));
         TransactionId transactionId = new TransactionId("txn-1");
